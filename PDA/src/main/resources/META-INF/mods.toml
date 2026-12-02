@@ -1,0 +1,46 @@
+modLoader = "javafml"
+loaderVersion = "[47,)"
+license = "MIT"
+issueTrackerURL = "https://example.org/troppda/issues"
+
+[[mods]]
+modId = "troppda"
+version = "1.0.0"
+displayName = "TROPPDA"
+authors = "TROPPDA Team"
+description = '''
+Карманный ПДА для Minecraft: профиль с описанием, друзья со статусами,
+группы до 3 человек с маркерами на Xaero's Minimap / World Map.
+Серверная часть: MySQL/SQLite (HikariCP), синхронизация сетей
+BungeeCord/Velocity через плагин-канал troppda:sync.
+'''
+
+[[dependencies.troppda]]
+modId = "forge"
+mandatory = true
+versionRange = "[47.4.0,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.troppda]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[1.20.1,1.21)"
+ordering = "NONE"
+side = "BOTH"
+
+# Xaero's Minimap / World Map — ОПЦИОНАЛЬНО, только на клиенте.
+# Интеграция выполнена рефлексией, при отсутствии модов просто отключается.
+[[dependencies.troppda]]
+modId = "xaerominimap"
+mandatory = false
+versionRange = "[23.0,)"
+ordering = "AFTER"
+side = "CLIENT"
+
+[[dependencies.troppda]]
+modId = "xaeroworldmap"
+mandatory = false
+versionRange = "[1.28,)"
+ordering = "AFTER"
+side = "CLIENT"

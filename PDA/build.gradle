@@ -1,0 +1,108 @@
+// TROPPDA — сборка мода (ForgeGradle 6, MC 1.20.1, Forge 47.4.0, Java 17)
+plugins {
+    id 'eclipse'
+    id 'idea'
+    id 'maven-publish'
+    id 'net.minecraftforge.gradle' version '6.0.29'
+    id 'com.github.johnrengelman.shadow' version '8.1.1'
+}
+
+version = '1.0.0'
+group = 'com.troppda.mod'
+base { archivesName = 'troppda' }
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+    runs {
+        client {
+            workingDirectory project.file('run')
+            property 'forge.logging.console.level', 'debug'
+            mods { troppda { source sourceSets.main } }
+        }
+        server {
+            workingDirectory project.file('run')
+            property 'forge.logging.console.level', 'debug'
+            mods { troppda { source sourceSets.main } }
+        }
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+configurations {
+    shade
+    implementation.extendsFrom shade
+}
+
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.20.1-47.4.0'
+
+    // Встраиваем только HikariCP (у него нет нативного кода и он не вызывает модульных конфликтов)
+    shade('com.zaxxer:HikariCP:5.1.0') { transitive = false }
+
+    // SQLite НЕ встраиваем – он будет загружен из внешней библиотеки (например, от других модов)
+    // или положен отдельно в папку mods. Для разработки он доступен как runtimeOnly.
+    runtimeOnly 'org.xerial:sqlite-jdbc:3.45.1.0'
+
+    // JavaFX (только для компиляции и dev-среды)
+    def osName = System.getProperty("os.name").toLowerCase(Locale.ROOT)
+    def fxPlatform = osName.contains('win') ? 'win' : (osName.contains('mac') ? 'mac' : 'linux')
+    ['javafx-base', 'javafx-graphics', 'javafx-controls', 'javafx-web', 'javafx-swing'].each { m ->
+        compileOnly "org.openjfx:${m}:17.0.10:${fxPlatform}"
+        runtimeOnly "org.openjfx:${m}:17.0.10:${fxPlatform}"
+    }
+}
+
+jar {
+    archiveClassifier.set('slim')
+}
+
+shadowJar {
+    archiveClassifier.set('')
+    configurations = [project.configurations.shade]
+
+    dependencies {
+        exclude { it.moduleGroup == 'org.slf4j' }
+    }
+
+    relocate 'com.zaxxer.hikari', 'com.troppda.libs.hikari'
+    mergeServiceFiles()
+
+    // Удаляем module-info, чтобы не было конфликтов экспортов
+    exclude 'module-info.class'
+    exclude 'META-INF/versions/**/module-info.class'
+    exclude '**/module-info.class'
+    exclude 'module-info/**'
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+
+    doLast {
+        def zf = new java.util.zip.ZipFile(archiveFile.get().asFile)
+        def hasToml = false, hasMain = false, bad = []
+        def entries = zf.entries()   // ← исправлено: имя переменной изменено на entries
+        while (entries.hasMoreElements()) {
+            def n = entries.nextElement().name
+            if (n == 'META-INF/mods.toml') hasToml = true
+            if (n == 'com/troppda/mod/TroppdaMod.class') hasMain = true
+            if (n.startsWith('org/slf4j/') || n.startsWith('net/minecraftforge/') ||
+                n.startsWith('net/minecraft/') || n.startsWith('com/mojang/') ||
+                n.startsWith('cpw/') || n.startsWith('org/apache/logging/log4j/')) bad << n
+        }
+        zf.close()
+        if (!hasToml || !hasMain) throw new GradleException(
+            "САМОПРОВЕРКА: в jar нет META-INF/mods.toml или TroppdaMod.class — " +
+            "Forge не увидит мод. Проверьте src/main/resources/META-INF/mods.toml " +
+            "и что собираете именно shadowJar (gradlew build).")
+        if (!bad.isEmpty()) throw new GradleException(
+            "САМОПРОВЕРКА: в jar попали чужие пакеты (будет ModuleResolutionException): " +
+            bad.take(5) + " — уберите транзитивные зависимости из конфигурации shade.")
+        println '[TROPPDA] jar OK: mods.toml + TroppdaMod.class, чужих пакетов нет'
+    }
+}
+
+reobf { shadowJar {} }
+build.dependsOn shadowJar
+jar.finalizedBy('reobfJar')
